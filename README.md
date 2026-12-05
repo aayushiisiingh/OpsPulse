@@ -39,6 +39,8 @@ Compare the seven calendar days ending on the selected end date with the precedi
 
 With a zero baseline, use the absolute threshold and omit relative change. Services with both signals rank first, then by their largest absolute increase relative to its configured threshold. Each signal includes an investigation action. Weekly averages can hide brief spikes, and a sustained incident can eventually affect both weeks. The rules identify changes for investigation, with no incident diagnosis.
 
+The trend chart shades the portion of the recent seven-day window visible in the selected date range. The comparison table uses the same briefing results: **Degrading** means a threshold was reached, **Insufficient history** means at least one signal could not be evaluated and no alert was raised, and **No alert** means both signals were evaluated and stayed below threshold.
+
 ## Verified dataset result
 
 The full range returns **44,229,319 requests**, a **0.38% weighted error rate** from 167,518 errors, and **$16,713.25 valid cost**. For October 24–30 versus October 17–23, `search` is flagged on both signals. Weighted error rate rose from **0.84% to 2.70%**, and average daily p95 rose from **330.9 ms to 1,058.7 ms**. The alert logic applies the same rules to every service.

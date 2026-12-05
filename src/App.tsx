@@ -138,9 +138,10 @@ export default function App() {
           <MorningBriefing briefing={result.data.briefing} onService={focusService} />
           {result.data.coverage.observed > 0 && <>
             <Suspense fallback={<div className="panel state" role="status">Loading chart…</div>}>
-              <Trends trend={result.data.trend} metric={trendMetric} onMetricChange={setTrendMetric} />
+              <Trends trend={result.data.trend} recentWindow={result.data.briefing.current}
+                metric={trendMetric} onMetricChange={setTrendMetric} />
             </Suspense>
-            <Comparison services={result.data.services} onService={focusService} />
+            <Comparison services={result.data.services} briefing={result.data.briefing} onService={focusService} />
           </>}
           <QualityReport quality={result.data.quality} />
         </>}

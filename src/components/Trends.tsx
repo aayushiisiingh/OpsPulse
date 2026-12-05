@@ -1,6 +1,6 @@
 import { ChartNoAxesCombined } from 'lucide-react'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { TrendPoint } from '../../shared/contracts'
+import { CartesianGrid, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import type { DateWindow, TrendPoint } from '../../shared/contracts'
 import { dateLabel, latency, percent } from '../format'
 
 const metrics = {
@@ -11,21 +11,26 @@ const metrics = {
     color: '#1776b0',
   },
   averageDailyP95Ms: {
-    label: 'Average daily p95',
+    label: 'Average daily p95 latency',
     format: latency,
-    description: 'Mean of the available reported p95 values on each day.',
+    description: 'Arithmetic mean of the available reported p95 latency values on each day.',
     color: '#6d50bb',
   },
 } as const
 
 export type TrendMetric = keyof typeof metrics
 
-export default function Trends({ trend, metric, onMetricChange }: {
+export default function Trends({ trend, recentWindow, metric, onMetricChange }: {
   trend: TrendPoint[]
+  recentWindow: DateWindow
   metric: TrendMetric
   onMetricChange: (metric: TrendMetric) => void
 }) {
   const selected = metrics[metric]
+  const visibleDates = trend.filter(({ date }) => date >= recentWindow.from && date <= recentWindow.to)
+  const firstHighlighted = visibleDates.at(0)?.date
+  const lastHighlighted = visibleDates.at(-1)?.date
+  const hasMetric = trend.some(point => point[metric] !== null)
 
   return <section className="panel trends" aria-labelledby="trends-heading">
     <div className="section-heading">
@@ -39,14 +44,17 @@ export default function Trends({ trend, metric, onMetricChange }: {
         </select>
       </label>
     </div>
-    {trend.some(point => point[metric] !== null) ? <div className="chart">
+    {hasMetric ? <div className="chart">
       <ResponsiveContainer width="100%" height={265} minWidth={0}>
         <LineChart data={trend} margin={{ top: 8, right: 17, bottom: 2, left: 2 }} accessibilityLayer>
           <CartesianGrid stroke="#e7eef5" strokeDasharray="4 4" vertical={false} />
-          <XAxis dataKey="date" tickFormatter={dateLabelForChart} tickLine={false} axisLine={false}
+          <XAxis dataKey="date" scale="band" tickFormatter={dateLabelForChart} tickLine={false} axisLine={false}
             minTickGap={25} tick={{ fontSize: 11, fill: '#53647a' }} />
           <YAxis tickFormatter={selected.format} tickLine={false} axisLine={false} width={72}
             tick={{ fontSize: 11, fill: '#53647a' }} />
+          {firstHighlighted && lastHighlighted && <ReferenceArea x1={firstHighlighted} x2={lastHighlighted}
+            className="recent-window" fill="#1776b0" fillOpacity={0.09} stroke="none" zIndex={0}
+            pointerEvents="none" />}
           <Tooltip labelFormatter={label => dateLabel(String(label), true)}
             formatter={value => [typeof value === 'number' ? selected.format(value) : '—', selected.label]}
             contentStyle={{ borderColor: '#d7e3ee', borderRadius: 12, fontSize: 13 }} />
@@ -55,6 +63,12 @@ export default function Trends({ trend, metric, onMetricChange }: {
         </LineChart>
       </ResponsiveContainer>
     </div> : <p className="chart-empty">No observations for this metric in the selected period.</p>}
+    {hasMetric && firstHighlighted && lastHighlighted && <p className="chart-note chart-window-key">
+      <span aria-hidden="true" />
+      Recent analysis window · {dateLabel(firstHighlighted)}
+      {firstHighlighted !== lastHighlighted && `–${dateLabel(lastHighlighted)}`}
+      {(firstHighlighted !== recentWindow.from || lastHighlighted !== recentWindow.to) && ' (visible dates)'}
+    </p>}
     <p className="chart-note">{selected.description}</p>
   </section>
 }

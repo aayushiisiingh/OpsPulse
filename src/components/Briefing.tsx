@@ -2,7 +2,7 @@ import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, CheckCircle2, Circl
 import type { Briefing, Signal } from '../../shared/contracts'
 import { dateLabel, latency, percent } from '../format'
 
-const metricNames = { errorRate: 'Weighted error rate', latency: 'Average daily p95' }
+const metricNames = { errorRate: 'Weighted error rate', latency: 'Average daily p95 latency' }
 
 function Evidence({ signal }: { signal: Signal }) {
   const format = signal.metric === 'errorRate' ? percent : latency
