@@ -1,18 +1,66 @@
 # OpsPulse — Service Operations Intelligence Dashboard
 
-OpsPulse is a SAFE AI take-home project for an operations lead reviewing 30 days of activity across eight services. It brings traffic, failures, cost, and recent deterioration into one view so the lead can decide what to investigate first.
+## Overview
 
-## Dashboard
+OpsPulse is a SAFE AI full-stack take-home project for an operations lead with ten minutes to review 30 days of activity across eight services. The dashboard shows overall traffic, errors, and cost first, then ranks recent degradation so the lead can choose a service to investigate and see the evidence behind the alert.
 
-- Total requests, weighted error rate, and valid operating cost, with coverage and cost exclusions.
-- Searchable service selection, inclusive date filters, and reset.
-- A morning briefing with ranked alerts, numerical evidence, investigation suggestions, and service drill-down.
-- Error-rate and latency trends with the visible part of the recent seven-day analysis window shaded.
-- Service comparison and an expandable, dataset-wide data quality report.
+## Dashboard preview
 
-## Stack and startup
+![OpsPulse overview with filters, KPIs, and the morning briefing](docs/screenshots/overview.png)
 
-The UI uses React, TypeScript, Vite, Tailwind CSS, Recharts, and Lucide React. The API uses Node.js and Express. Tests use Vitest.
+<details>
+<summary>Degradation alert, performance chart, and data quality report</summary>
+
+**Degradation alert.** The morning briefing compares recent and baseline values and suggests where to investigate.
+
+![High-priority search degradation with error-rate and latency evidence](docs/screenshots/degradation-alert.png)
+
+**Performance chart.** The shaded area marks the visible part of the recent seven-day analysis window.
+
+![Search latency trend with the October 24–30 analysis window shaded](docs/screenshots/performance-chart.png)
+
+**Data quality.** The expanded report shows how incomplete and ambiguous records were handled.
+
+![Expanded data quality report with record counts and six findings](docs/screenshots/data-quality.png)
+
+</details>
+
+## Features
+
+| Scope | Implementation |
+| --- | --- |
+| Mandatory | REST API, responsive dashboard, total requests, weighted error rate, valid operating cost, and service filter |
+| Optional | Inclusive date-range filter, service search, automatic degradation detection, and automated data-handling tests |
+| Additional | Prioritized morning briefing, investigation suggestions, error-rate and latency trends, service comparison, and expandable data quality report |
+
+## Technology stack
+
+React, TypeScript, Vite, Tailwind CSS, Recharts, and Lucide React on the frontend. Node.js and Express on the backend. Vitest for automated tests.
+
+## System architecture
+
+```mermaid
+flowchart LR
+    A["Original service-usage JSON"] --> B["Validate and clean at startup"]
+    B --> C["In-memory observations and quality findings"]
+    C --> D["Filter and calculate KPIs, trends, and alerts"]
+    D --> E["Express REST API"]
+    E --> F["React dashboard validates and renders responses"]
+    F -->|"Service and date filters"| E
+```
+
+## Project structure
+
+```text
+data/              Original service-usage JSON
+docs/screenshots/  Running dashboard screenshots
+server/            Dataset validation, analytics, alerts, and REST routes
+shared/            TypeScript API contracts
+src/               React dashboard, response validation, and styles
+tests/             Analytics, HTTP, and chart regression tests
+```
+
+## Getting started
 
 Use Node.js 22.12 or newer and npm. From the repository root:
 
@@ -21,58 +69,85 @@ npm ci
 npm run dev
 ```
 
-Open [the dashboard](http://localhost:5173). The dev command starts Vite and the API together. Vite proxies API requests to port 3001. Startup reports an error if either port is unavailable. Restart the process after editing backend code or replacing the input.
+Open [the dashboard](http://localhost:5173). The dev command starts Vite and Express together. Vite proxies API requests to port 3001. Startup reports an error if either port is unavailable. Restart after changing the server code or the source data.
 
-To run the production build locally, run `npm run build` followed by `npm start` and open [the built dashboard](http://127.0.0.1:3001).
+For a local production build:
 
-## Architecture and API
+```sh
+npm run build
+npm start
+```
 
-The server validates and cleans the [original JSON](data/service-usage.json) once at startup, keeps it in memory, and computes the dashboard response for the selected scope. The client validates responses before rendering.
+Open [the built dashboard](http://127.0.0.1:3001).
+
+## API documentation
 
 | Endpoint | Response |
 | --- | --- |
 | `GET /api/metadata` | Canonical service names and available date bounds |
-| `GET /api/dashboard` | KPIs, coverage, daily trends, service summaries, briefing, and the dataset-wide audit |
+| `GET /api/dashboard` | KPIs, coverage, daily trends, service summaries, briefing, and dataset-wide quality findings |
 
-The dashboard endpoint accepts one optional value each for `service`, `from`, and `to`. Dates use inclusive `YYYY-MM-DD` bounds. Omitted filters use all services and the dataset date bounds. Invalid filters, unknown keys, and repeated parameters return HTTP 400. A valid filter with no observations returns HTTP 200 and zero observed service-days.
+The dashboard accepts one optional value each for `service`, `from`, and `to`. Use a canonical service name from the metadata response and inclusive `YYYY-MM-DD` dates. Omitted filters default to all services and the available date bounds. Invalid values, unknown keys, and repeated parameters return HTTP 400. A valid scope with no observations returns HTTP 200 and zero observed service-days.
 
-## Data cleaning and KPI formulas
+```sh
+curl 'http://localhost:5173/api/metadata'
+curl 'http://localhost:5173/api/dashboard?service=search&from=2026-10-17&to=2026-10-30'
+```
 
-The input is unchanged. Removing one exact duplicate and quarantining one ambiguous observation leaves **239 of 240 expected service-days** from 241 raw records.
+## Data quality
 
-- Service names are trimmed and lowercased. Equivalent normalized rows are deduplicated. Conflicting rows for the same service, date, and region are quarantined.
-- The October 19 `Payments-API` observation is an explicit dataset exception. It conflicts with the lowercase row and its identity is unverified. The lowercase observation stays eligible, and October 19 remains missing for `web-gateway`.
-- Missing latency stays null, and observed performance spikes remain in the data. The October 9 `search` observation contributes traffic, errors, and latency. Its **−$130.28** is excluded from valid cost because the source does not identify it as a credit or error.
+The [original JSON](data/service-usage.json) is unchanged. Of 241 raw records, one exact duplicate was removed and one ambiguous observation was quarantined, leaving **239 of 240 expected service-days**.
 
-| Metric | Formula for accepted rows in the selected scope |
+- **Duplicates and names.** Service names are trimmed and lowercased. Equivalent normalized rows are deduplicated, and conflicting rows for the same service, date, and region are quarantined.
+- **Ambiguous identity.** The October 19 `Payments-API` row conflicts with the lowercase row, and its intended service is unverified. The lowercase row remains eligible. October 19 stays missing for `web-gateway`.
+- **Missing observations.** Coverage compares observed and expected service-days within the available dates. Missing latency stays null and appears as a gap. Observed performance spikes remain in the data.
+- **Negative cost.** The October 9 `search` observation still contributes traffic, errors, and latency. Its **−$130.28** is excluded from valid cost because the source does not identify it as a credit or an error.
+
+## Analytics
+
+All KPIs use accepted rows in the selected scope.
+
+| KPI | Formula |
 | --- | --- |
 | Total requests | Sum of requests |
 | Weighted error rate | Sum of errors ÷ sum of requests. Undefined with zero requests. |
-| Valid operating cost | Sum of nonnegative cost entries in integer cents, converted to USD. Unavailable if no eligible costs exist. |
+| Valid operating cost | Sum of nonnegative entries in integer cents, converted to USD. Unavailable with no eligible entries. |
 
-Coverage counts observed service-days against expected service-days within the available dataset dates.
-
-## Degradation detection
-
-Compare the seven calendar days ending on the selected end date with the preceding seven. These windows can extend before the selected start date. Each signal needs at least five valid days in each window. An error-rate day needs positive traffic, and a latency day needs a reported p95.
+Each service is evaluated over the seven calendar days ending on the selected end date against the preceding seven. The comparison can extend before the reporting start date. Each signal requires at least five valid days in each window. Error-rate days need positive traffic, and latency days need a reported p95.
 
 | Signal | Minimum relative increase | Minimum absolute increase |
 | --- | ---: | ---: |
 | Weighted error rate | 50% | 0.50 percentage points |
 | Average daily p95 latency | 30% | 100 ms |
 
-Both thresholds must be met. With a zero baseline, only the absolute threshold applies. Services flagged on both signals rank first, then by the largest absolute increase relative to its threshold. A service with neither signal flagged shows **No alert** only when both signals could be evaluated. Otherwise, it shows **Insufficient history**.
+Both thresholds must be met. For a zero baseline, only the absolute threshold applies. Services flagged on both signals rank first. Within each group, services are ranked by their largest absolute increase relative to its threshold. **No alert** means both signals were evaluated and neither met its alert rule. **Insufficient history** means at least one signal could not be evaluated and neither raised an alert.
 
-## Verification
+## Key findings
 
-- `npm test` covers cleaning, weighted KPIs and alerts, threshold boundaries, invalid HTTP queries and responses, empty results, and isolated chart observations.
-- `npm run build` type-checks and builds the client and server. `npm audit` checks the locked dependencies.
-- Submission checks passed with **25 tests**, a successful production build, and **zero npm audit findings**. Chrome smoke checks covered drill-down focus, sparse and single-day charts, and invalid-response retry. Startup was checked with both a free and an occupied API port.
+Across the full month, OpsPulse reports **44,229,319 requests**, **167,518 errors** for a **0.38% weighted error rate**, and **$16,713.25 in valid operating cost**.
 
-The full range returns **44,229,319 requests**, **0.38% weighted error rate** from 167,518 errors, and **$16,713.25 valid cost**. For October 24–30 versus October 17–23, the rules flag `search` on both signals.
+Comparing October 24–30 with October 17–23, `search` was the only flagged service. Its weighted error rate rose from **0.84% to 2.70%**, and its average daily p95 latency rose from **330.9 ms to 1,058.7 ms**.
 
-## Limitations and future improvement
+## Testing and verification
 
-The source covers one month of daily observations. Weekly comparisons can miss brief spikes or sustained incidents that affect both windows. Latency views average reported daily p95 values. Computing a combined p95 would require request-level latency distributions.
+- `npm test` passed **25 tests** covering source cleaning, weighted calculations, alert thresholds, invalid queries and responses, empty scopes, and isolated chart points.
+- `npm run build` passed, and `npm audit` reported zero vulnerabilities in the submission checks.
+- Chrome smoke checks covered desktop and mobile layouts, filtering and reset, keyboard drill-down, sparse and single-day charts, and recovery from an invalid API response. Startup checks covered the documented URL and occupied frontend and API ports.
 
-A next step is to backtest the thresholds against a longer history with labeled incidents and measure false positives and missed detections.
+## Engineering decisions and trade-offs
+
+- The fixed input is small enough to clean once at startup and keep in memory. Changing the source requires a restart.
+- The server owns filtering and calculations, so every dashboard section uses the same metrics and coverage rules. The client validates the response before rendering.
+- Explicit thresholds make the briefing repeatable and the evidence easy to inspect. The recommendations are rule-based starting points for investigation.
+
+## Known limitations
+
+The source covers one month of daily observations. Seven-day comparisons can miss brief spikes and sustained incidents that affect both windows. The latency views average reported daily p95 values. A combined p95 requires request-level latency distributions.
+
+## Future improvement
+
+Backtest the degradation thresholds on a longer history with labeled incidents to measure false positives and missed detections before adjusting the rules.
+
+## AI-assisted development
+
+Codex assisted with planning, implementation, code review, debugging, and writing and running tests. The project author reviewed the plan, screenshots, and findings and approved the targeted fixes. The screenshots and reported checks come from the running application and its supplied dataset.
