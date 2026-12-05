@@ -21,7 +21,7 @@ npm ci
 npm run dev
 ```
 
-Open [the dashboard](http://localhost:5173). The dev command starts Vite and the API together. Vite proxies API requests to port 3001. The API exits with a nonzero status if it cannot bind that port. Restart the process after editing backend code or replacing the input.
+Open [the dashboard](http://localhost:5173). The dev command starts Vite and the API together. Vite proxies API requests to port 3001. Startup reports an error if either port is unavailable. Restart the process after editing backend code or replacing the input.
 
 To run the production build locally, run `npm run build` followed by `npm start` and open [the built dashboard](http://127.0.0.1:3001).
 
