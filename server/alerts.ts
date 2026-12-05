@@ -58,8 +58,10 @@ export function buildBriefing(rows: Observation[], services: string[], end: stri
       const rule = rules[metric]
       const absoluteIncrease = after.value - before.value
       const relativeIncrease = before.value === 0 ? null : absoluteIncrease / before.value
-      if (absoluteIncrease < rule.absolute ||
-          (relativeIncrease !== null && relativeIncrease < rule.relative)) continue
+      const requiredIncrease = Math.max(rule.absolute, before.value * rule.relative)
+      // Preserve inclusive thresholds when subtracting two rounded measurements.
+      const roundingTolerance = Number.EPSILON * Math.max(after.value, before.value, requiredIncrease)
+      if (absoluteIncrease + roundingTolerance < requiredIncrease) continue
 
       signals.push({
         metric, current: after.value, baseline: before.value,

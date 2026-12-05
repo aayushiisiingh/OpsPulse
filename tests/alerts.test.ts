@@ -34,6 +34,14 @@ describe('degradation detection', () => {
       ['absolute-only', 'relative-only', 'latency-absolute-only'], end).alerts).toEqual([])
   })
 
+  it('alerts at exactly 0.50 percentage points and 50 percent relative increase', () => {
+    const rows = observations('sample', { errors: 10 }, { errors: 15 })
+    const result = buildBriefing(rows, ['sample'], end)
+    expect(result.alerts[0]?.signals).toEqual([expect.objectContaining({
+      metric: 'errorRate', baseline: 0.01, current: 0.015,
+    })])
+  })
+
   it('uses the absolute threshold for a zero baseline and reports missing latency history', () => {
     const rows = observations('sample', { errors: 0, p95_ms: null }, { errors: 5 })
     const result = buildBriefing(rows, ['sample'], end)
