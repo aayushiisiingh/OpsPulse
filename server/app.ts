@@ -10,9 +10,31 @@ export function createApp(dataset: Dataset) {
   app.get('/api/metadata', (_request, response) => response.json(dataset.metadata))
 
   app.get('/api/dashboard', (request, response) => {
-    const { service, from = dataset.metadata.minDate, to = dataset.metadata.maxDate } = request.query
-    if (service !== undefined &&
-        (typeof service !== 'string' || !dataset.metadata.services.includes(service))) {
+    const allowed = ['service', 'from', 'to']
+    const seen = new Set<string>()
+    const queryStart = request.originalUrl.indexOf('?')
+    const query = queryStart === -1 ? '' : request.originalUrl.slice(queryStart + 1)
+    const params = new URLSearchParams(query)
+    try {
+      decodeURIComponent(query)
+      for (const name of params.keys()) {
+        if (allowed.includes(name) && !seen.has(name)) {
+          seen.add(name)
+        } else {
+          response.status(400).json({
+            error: { code: 'INVALID_QUERY', message: 'Use each supported query parameter at most once.' },
+          })
+          return
+        }
+      }
+    } catch {
+      response.status(400).json({ error: { code: 'INVALID_QUERY', message: 'Malformed query encoding.' } })
+      return
+    }
+    const service = params.get('service') ?? undefined
+    const from = params.get('from') ?? dataset.metadata.minDate
+    const to = params.get('to') ?? dataset.metadata.maxDate
+    if (service !== undefined && !dataset.metadata.services.includes(service)) {
       response.status(400).json({ error: { code: 'INVALID_SERVICE', message: 'Choose a known service.' } })
       return
     }

@@ -1,8 +1,18 @@
 # OpsPulse — Service Operations Intelligence Dashboard
 
-OpsPulse gives an operations lead a morning view of traffic, errors, operating cost, and services that need investigation.
+OpsPulse is a SAFE AI take-home project for an operations lead reviewing 30 days of activity across eight services. It brings traffic, failures, cost, and recent deterioration into one view so the lead can decide what to investigate first.
 
-## Run locally
+## Dashboard
+
+- Total requests, weighted error rate, and valid operating cost, with coverage and cost exclusions.
+- Searchable service selection, inclusive date filters, and reset.
+- A morning briefing with ranked alerts, numerical evidence, investigation suggestions, and service drill-down.
+- Error-rate and latency trends with the visible part of the recent seven-day analysis window shaded.
+- Service comparison and an expandable, dataset-wide data quality report.
+
+## Stack and startup
+
+The UI uses React, TypeScript, Vite, Tailwind CSS, Recharts, and Lucide React. The API uses Node.js and Express. Tests use Vitest.
 
 Use Node.js 22.12 or newer and npm. From the repository root:
 
@@ -11,38 +21,58 @@ npm ci
 npm run dev
 ```
 
-Open [the dashboard](http://localhost:5173). Vite serves React and proxies API requests to Express on port 3001. The server loads the dataset once at launch. Restart the process after editing backend code or replacing the input.
+Open [the dashboard](http://localhost:5173). The dev command starts Vite and the API together. Vite proxies API requests to port 3001. The API exits with a nonzero status if it cannot bind that port. Restart the process after editing backend code or replacing the input.
 
-```sh
-npm test       # Run Vitest
-npm run build  # Check types and build the client and server
-npm start      # Serve the built application on http://127.0.0.1:3001
-```
+To run the production build locally, run `npm run build` followed by `npm start` and open [the built dashboard](http://127.0.0.1:3001).
 
-## Architecture and data
+## Architecture and API
 
-Express reads [the original dataset](data/service-usage.json), validates and cleans it in memory, and serves two REST endpoints. `GET /api/metadata` returns canonical services and available dates. `GET /api/dashboard?service=search&from=2026-10-01&to=2026-10-30` returns KPIs, coverage, daily trends, service summaries, the end-date briefing, and a dataset-wide quality report. Service and inclusive dates are optional. Invalid filters receive HTTP 400. React uses the same response for all sections and filters the service-picker options locally as the user types.
+The server validates and cleans the [original JSON](data/service-usage.json) once at startup, keeps it in memory, and computes the dashboard response for the selected scope. The client validates responses before rendering.
 
-- **241 raw records → 239 accepted service-days** across eight services and 30 days. One exact October 12 duplicate was removed and one observation was quarantined. Coverage is **239 of 240 expected service-days**.
-- Accepted names are trimmed and lowercased. Equivalent normalized rows collapse, and conflicting rows on the same date, service, and region are quarantined. The October 19 `Payments-API` row in `ap-south-1` is an explicit source-specific exception. It conflicts with the lowercase row on the same day and region, and its intended service cannot be verified. The lowercase row stays eligible and the gap for `web-gateway` on October 19 remains visible.
-- Both missing latency values stay null. The October 9 `search` row still contributes traffic, errors, and latency. Its **−$130.28** is excluded from valid cost because the source cannot distinguish a credit from an error. Genuine performance spikes remain in the data.
-- Requests and errors are summed. Weighted error rate is total errors divided by total requests. Valid cost sums nonnegative entries in cents. Latency views show arithmetic means of available reported daily p95 values. Request-level latency distributions would be needed to compute a combined p95.
+| Endpoint | Response |
+| --- | --- |
+| `GET /api/metadata` | Canonical service names and available date bounds |
+| `GET /api/dashboard` | KPIs, coverage, daily trends, service summaries, briefing, and the dataset-wide audit |
 
-## Degradation rules
+The dashboard endpoint accepts one optional value each for `service`, `from`, and `to`. Dates use inclusive `YYYY-MM-DD` bounds. Omitted filters use all services and the dataset date bounds. Invalid filters, unknown keys, and repeated parameters return HTTP 400. A valid filter with no observations returns HTTP 200 and zero observed service-days.
 
-Compare the seven calendar days ending on the selected end date with the preceding seven. Both windows use the selected service scope and can include dates before the reporting start. Evaluate each signal only when both windows have at least five valid days for that metric. Error-rate days count when they have positive traffic. Latency days count when they have a reported value.
+## Data cleaning and KPI formulas
 
-| Signal | Required increase over the preceding seven days |
-|---|---|
-| Weighted error rate | At least 50% relative **and** 0.50 percentage points absolute |
-| Average daily p95 | At least 30% relative **and** 100 ms absolute |
+The input is unchanged. Removing one exact duplicate and quarantining one ambiguous observation leaves **239 of 240 expected service-days** from 241 raw records.
 
-With a zero baseline, use the absolute threshold and omit relative change. Services with both signals rank first, then by their largest absolute increase relative to its configured threshold. Each signal includes an investigation action. Weekly averages can hide brief spikes, and a sustained incident can eventually affect both weeks. The rules identify changes for investigation, with no incident diagnosis.
+- Service names are trimmed and lowercased. Equivalent normalized rows are deduplicated. Conflicting rows for the same service, date, and region are quarantined.
+- The October 19 `Payments-API` observation is an explicit dataset exception. It conflicts with the lowercase row and its identity is unverified. The lowercase observation stays eligible, and October 19 remains missing for `web-gateway`.
+- Missing latency stays null, and observed performance spikes remain in the data. The October 9 `search` observation contributes traffic, errors, and latency. Its **−$130.28** is excluded from valid cost because the source does not identify it as a credit or error.
 
-The trend chart shades the portion of the recent seven-day window visible in the selected date range. The comparison table uses the same briefing results: **Degrading** means a threshold was reached, **Insufficient history** means at least one signal could not be evaluated and no alert was raised, and **No alert** means both signals were evaluated and stayed below threshold.
+| Metric | Formula for accepted rows in the selected scope |
+| --- | --- |
+| Total requests | Sum of requests |
+| Weighted error rate | Sum of errors ÷ sum of requests. Undefined with zero requests. |
+| Valid operating cost | Sum of nonnegative cost entries in integer cents, converted to USD. Unavailable if no eligible costs exist. |
 
-## Verified dataset result
+Coverage counts observed service-days against expected service-days within the available dataset dates.
 
-The full range returns **44,229,319 requests**, a **0.38% weighted error rate** from 167,518 errors, and **$16,713.25 valid cost**. For October 24–30 versus October 17–23, `search` is flagged on both signals. Weighted error rate rose from **0.84% to 2.70%**, and average daily p95 rose from **330.9 ms to 1,058.7 ms**. The alert logic applies the same rules to every service.
+## Degradation detection
 
-**Future improvement.** Backtest thresholds against a longer history with known incident dates to measure missed detections and false alerts.
+Compare the seven calendar days ending on the selected end date with the preceding seven. These windows can extend before the selected start date. Each signal needs at least five valid days in each window. An error-rate day needs positive traffic, and a latency day needs a reported p95.
+
+| Signal | Minimum relative increase | Minimum absolute increase |
+| --- | ---: | ---: |
+| Weighted error rate | 50% | 0.50 percentage points |
+| Average daily p95 latency | 30% | 100 ms |
+
+Both thresholds must be met. With a zero baseline, only the absolute threshold applies. Services flagged on both signals rank first, then by the largest absolute increase relative to its threshold. A service with neither signal flagged shows **No alert** only when both signals could be evaluated. Otherwise, it shows **Insufficient history**.
+
+## Verification
+
+- `npm test` covers cleaning, weighted KPIs and alerts, threshold boundaries, invalid HTTP queries and responses, empty results, and isolated chart observations.
+- `npm run build` type-checks and builds the client and server. `npm audit` checks the locked dependencies.
+- Submission checks passed with **25 tests**, a successful production build, and **zero npm audit findings**. Chrome smoke checks covered drill-down focus, sparse and single-day charts, and invalid-response retry. Startup was checked with both a free and an occupied API port.
+
+The full range returns **44,229,319 requests**, **0.38% weighted error rate** from 167,518 errors, and **$16,713.25 valid cost**. For October 24–30 versus October 17–23, the rules flag `search` on both signals.
+
+## Limitations and future improvement
+
+The source covers one month of daily observations. Weekly comparisons can miss brief spikes or sustained incidents that affect both windows. Latency views average reported daily p95 values. Computing a combined p95 would require request-level latency distributions.
+
+A next step is to backtest the thresholds against a longer history with labeled incidents and measure false positives and missed detections.

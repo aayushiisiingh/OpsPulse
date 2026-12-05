@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Activity, CalendarDays, CircleAlert, Inbox, Layers3, Wallet } from 'lucide-react'
 import type { Dashboard, Filters, Metadata } from '../shared/contracts'
 import { getDashboard, getMetadata } from './api'
@@ -68,6 +68,7 @@ export default function App() {
   const [dashboardAttempt, setDashboardAttempt] = useState(0)
   const [filters, setFilters] = useState<Filters>()
   const [trendMetric, setTrendMetric] = useState<TrendMetric>('weightedErrorRate')
+  const serviceTrigger = useRef<HTMLButtonElement>(null)
   const metadata = metadataResult?.data
   const validRange = Boolean(filters?.from && filters.to && filters.from <= filters.to)
   const requestKey = JSON.stringify([filters, dashboardAttempt])
@@ -97,6 +98,7 @@ export default function App() {
   }, [filters, requestKey, validRange])
 
   function focusService(service: string) {
+    serviceTrigger.current?.focus()
     setFilters(current => current ? { ...current, service } : current)
   }
 
@@ -122,7 +124,7 @@ export default function App() {
       }} />}
       {!metadataResult && <LoadingState />}
       {metadata && filters && <>
-        <DashboardFilters metadata={metadata} filters={filters} onChange={setFilters} />
+        <DashboardFilters metadata={metadata} filters={filters} onChange={setFilters} serviceTrigger={serviceTrigger} />
         {!validRange ? <div className="panel state" role="status">
           <CircleAlert size={26} aria-hidden="true" /><h2>Check the date range</h2>
           <p>Enter both dates with the start date on or before the end date.</p>

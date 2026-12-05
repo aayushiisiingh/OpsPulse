@@ -58,13 +58,24 @@ describe('degradation detection', () => {
     expect(result.alerts).toEqual([])
   })
 
+  it('weights each alert window by traffic rather than averaging daily rates', () => {
+    const rows = observations('sample', { errors: 10 }, { errors: 10 })
+    // A single busy day drives the recent error rate above both thresholds.
+    Object.assign(rows[13], { requests: 7000, errors: 175 })
+    const result = buildBriefing(rows, ['sample'], end)
+    expect(result.alerts[0]?.signals).toEqual([expect.objectContaining({
+      metric: 'errorRate', baseline: 70 / 7000, current: 235 / 13000,
+    })])
+  })
+
   it('finds the actual deterioration with both signals regardless of the reporting start', () => {
     const dataset = loadDataset()
     const to = '2026-10-30'
     const full = buildDashboard(dataset, { from: '2026-10-01', to })
     const short = buildDashboard(dataset, { from: '2026-10-28', to })
     expect(full.briefing).toEqual(short.briefing)
-    expect(full.briefing.alerts[0]).toMatchObject({ service: 'search', priority: 'high' })
+    expect(full.briefing.alerts.map(({ service, priority }) => ({ service, priority })))
+      .toEqual([{ service: 'search', priority: 'high' }])
     expect(full.briefing.alerts[0].signals.map(signal => signal.metric)).toEqual(['errorRate', 'latency'])
   })
 })

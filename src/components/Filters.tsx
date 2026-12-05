@@ -1,15 +1,15 @@
-import { useRef, useState } from 'react'
+import { useState, type RefObject } from 'react'
 import { CalendarDays, Check, ChevronDown, RotateCcw, Search } from 'lucide-react'
 import type { Filters as FilterValues, Metadata } from '../../shared/contracts'
 
-function ServicePicker({ services, value, onChange }: {
+function ServicePicker({ services, value, onChange, trigger }: {
   services: string[]
   value?: string
   onChange: (service?: string) => void
+  trigger: RefObject<HTMLButtonElement | null>
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const trigger = useRef<HTMLButtonElement>(null)
   const matching = services.filter(service => service.includes(query.trim().toLowerCase()))
 
   function close(restoreFocus: boolean) {
@@ -54,10 +54,11 @@ function ServicePicker({ services, value, onChange }: {
   </div>
 }
 
-export function DashboardFilters({ metadata, filters, onChange }: {
+export function DashboardFilters({ metadata, filters, onChange, serviceTrigger }: {
   metadata: Metadata
   filters: FilterValues
   onChange: (filters: FilterValues) => void
+  serviceTrigger: RefObject<HTMLButtonElement | null>
 }) {
   return <section className="panel filters" aria-label="Dashboard filters">
     <div className="filter-heading">
@@ -65,7 +66,7 @@ export function DashboardFilters({ metadata, filters, onChange }: {
       <div><h2>Dashboard filters</h2><p>Choose a service and reporting period.</p></div>
     </div>
     <div className="filter-controls">
-      <ServicePicker services={metadata.services} value={filters.service}
+      <ServicePicker services={metadata.services} value={filters.service} trigger={serviceTrigger}
         onChange={service => onChange({ ...filters, service })} />
       <label className="filter-field">
         <span className="filter-label">Start date</span>

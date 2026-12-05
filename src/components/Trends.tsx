@@ -1,5 +1,5 @@
 import { ChartNoAxesCombined } from 'lucide-react'
-import { CartesianGrid, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, Dot, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { DateWindow, TrendPoint } from '../../shared/contracts'
 import { dateLabel, latency, percent } from '../format'
 
@@ -19,6 +19,11 @@ const metrics = {
 } as const
 
 export type TrendMetric = keyof typeof metrics
+
+export function isIsolatedObservation(trend: TrendPoint[], metric: TrendMetric, index: number) {
+  return trend[index]?.[metric] != null && trend[index - 1]?.[metric] == null &&
+    trend[index + 1]?.[metric] == null
+}
 
 export default function Trends({ trend, recentWindow, metric, onMetricChange }: {
   trend: TrendPoint[]
@@ -59,7 +64,11 @@ export default function Trends({ trend, recentWindow, metric, onMetricChange }: 
             formatter={value => [typeof value === 'number' ? selected.format(value) : '—', selected.label]}
             contentStyle={{ borderColor: '#d7e3ee', borderRadius: 12, fontSize: 13 }} />
           <Line type="linear" dataKey={metric} name={selected.label} stroke={selected.color}
-            strokeWidth={2.5} dot={trend.length === 1} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />
+            strokeWidth={2.5} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false}
+            dot={({ index, cx, cy }) => {
+              if (!isIsolatedObservation(trend, metric, index)) return null
+              return <Dot className="recharts-line-dot" cx={cx} cy={cy} r={4} fill={selected.color} />
+            }} />
         </LineChart>
       </ResponsiveContainer>
     </div> : <p className="chart-empty">No observations for this metric in the selected period.</p>}
